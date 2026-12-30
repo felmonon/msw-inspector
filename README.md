@@ -23,6 +23,8 @@ Mock coverage usually decays quietly:
 
 ## Install
 
+We recommend Node.js 22.12 or newer with the current dependencies. Install the CLI in your app directory.
+
 ```bash
 npm install -D msw-inspector-cli
 ```
@@ -31,19 +33,19 @@ The npm package is published as `msw-inspector-cli` because `msw-inspector` is a
 
 ## Quick start
 
-Run it from the project root:
+After installing, scan your app from its project root.
 
 ```bash
 npx msw-inspector
 ```
 
-Or run it without installing first:
+For a one-off scan without installing locally, use the package name.
 
 ```bash
 npx msw-inspector-cli
 ```
 
-For CI, write the full report and fail on the rules that matter to your project:
+The default scan reports gaps without failing. To make CI fail when coverage is below 80% or any call is unmocked, run the installed binary with these flags.
 
 ```bash
 npx msw-inspector \
@@ -53,34 +55,9 @@ npx msw-inspector \
   --fail-on-unmocked
 ```
 
-## Terminal demo
+## Try a local scan
 
-Screenshot-friendly text output:
-
-```text
-$ npx msw-inspector --base-url https://api.example.com --min-coverage 80
-✓ 4 handlers found
-✓ 6 API calls found
-✗ 2 unmocked endpoints
-✓ 0 stale mocks
-
-Coverage: 66.7% (4/6)
-
-Unmocked API calls:
-  POST /api/chat  src/chat.ts:12
-  GET /api/profile  src/profile.ts:33
-◌ 1 unsupported patterns skipped
-
-✗ 66.7% mock coverage — 2 unmocked calls
-```
-
-Text output lists up to 10 entries in each detail section—unmocked calls, ambiguous calls, stale handlers, and unsupported patterns. Use `--limit <count>` to show more or fewer.
-
-Use `--format json` when you want the full report for CI, dashboards, or the companion GitHub Action.
-
-## Matching example
-
-Given these handlers:
+From a source checkout, run `npm ci` and `npm run build`. Save the following snippet as `demo/handlers.ts` in the checkout. The scanner reads the file without executing it, so the demo needs no server or MSW installation.
 
 ```ts
 import { http } from 'msw'
@@ -89,19 +66,29 @@ export const handlers = [
   http.get('/users/:id', () => null),
   http.post('/checkout', () => null),
 ]
-```
 
-And these API calls:
-
-```ts
-import axios from 'axios'
-
-await fetch('https://api.example.com/users/123?include=profile')
-await axios.post('/checkout')
+const method = 'POST'
+await fetch('/users/123?include=profile')
+await fetch('/checkout', { method })
 await fetch('/billing')
 ```
 
-`msw-inspector` reports two covered calls and one unmocked call. Route parameters and query strings are normalized, so `/users/:id` matches `/users/123?include=profile`.
+```bash
+node dist/cli.js --cwd demo
+```
+
+The parameterized handler covers the user lookup, and the scanner resolves the shorthand `{ method }` to `POST`. Only `GET /billing` lacks a mock.
+
+```text
+Coverage: 66.7% (2/3)
+
+Unmocked API calls:
+  GET /billing  handlers.ts:11
+```
+
+Run `node dist/cli.js --cwd demo --fail-on-unmocked` to see exit code 1. Add `http.get('/billing', () => null),` to the handlers array and rerun the same command for 100% coverage and exit code 0.
+
+Text output lists up to 10 entries per detail section. Use `--limit <count>` to change this or `--format json` for the full report.
 
 If your app uses relative URLs but you want origin-aware matching, set `--base-url`:
 
@@ -219,6 +206,7 @@ The first release is intentionally narrow:
 - handler matchers from string literals, static template literals, static `const`s, `new URL(...).href`, `new URL(...).toString()`, and `String(new URL(...))`
 - `fetch(...)`, `window.fetch(...)`, `globalThis.fetch(...)`, and `fetch(new Request(...))` with static arguments
 - common `axios` call shapes, including `axios.get(...)`, `axios.request(...)`, `axios(...)`, and same-file `axios.create(...)` instances
+- shorthand properties such as `fetch(url, { method })` and `axios.request({ baseURL, url, method })` with same-file constants. A runtime method is reported as `UNKNOWN`.
 - explicitly configured same-file request wrappers with a static first argument
 
 Unsupported dynamic or ambiguous patterns are included in the report so you can decide whether to simplify the code, add explicit handlers, or ignore the pattern.

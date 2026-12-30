@@ -446,6 +446,9 @@ function resolveBaseUrlFromObject(node: ObjectLiteralExpression, context: Static
 
 function getPropertyValue(node: ObjectLiteralExpression, name: string): import('ts-morph').Node | undefined {
   const property = node.getProperty(name)
+  if (Node.isShorthandPropertyAssignment(property)) {
+    return property.getNameNode()
+  }
   if (!property || !Node.isPropertyAssignment(property)) {
     return undefined
   }
@@ -706,7 +709,9 @@ function resolveUrlExpression(node: import('ts-morph').Node, context: StaticCont
 }
 
 function resolveConstDeclaration(identifier: Identifier): VariableDeclaration | null {
-  const symbol = identifier.getSymbol()
+  // In { method }, the name's own symbol describes the property, not its value.
+  const parent = identifier.getParent()
+  const symbol = Node.isShorthandPropertyAssignment(parent) ? parent.getValueSymbol() : identifier.getSymbol()
   if (!symbol) {
     return null
   }

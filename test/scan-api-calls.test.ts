@@ -85,6 +85,38 @@ describe('scanApiCalls', () => {
     expect(result.unsupported).toEqual([])
   })
 
+  it('resolves shorthand request properties using the local binding and keeps dynamic methods unknown', async () => {
+    const cwd = await mkdtemp(path.join(os.tmpdir(), 'msw-inspector-api-'))
+    await writeFile(
+      path.join(cwd, 'client.ts'),
+      `
+        import axios from 'axios'
+
+        const method = 'post'
+        const url = '/checkout'
+        const baseURL = 'https://api.example.com'
+        fetch(url, { method })
+        axios.request({ baseURL, url, method })
+
+        function update(method: string) {
+          fetch('/profile', { method })
+          axios({ url: '/orders', method })
+        }
+      `,
+      'utf8',
+    )
+
+    const result = await scanApiCalls({ cwd })
+
+    expect(result.apiCalls.map((call) => [call.source, call.method, call.pattern.normalized])).toEqual([
+      ['fetch', 'POST', '/checkout'],
+      ['axios', 'POST', 'https://api.example.com/checkout'],
+      ['fetch', 'UNKNOWN', '/profile'],
+      ['axios', 'UNKNOWN', '/orders'],
+    ])
+    expect(result.unsupported).toEqual([])
+  })
+
   it('supports axios instance aliases and ignores locally shadowed fetch and axios bindings', async () => {
     const result = await scanApiCalls({
       cwd: fixturesDir,
